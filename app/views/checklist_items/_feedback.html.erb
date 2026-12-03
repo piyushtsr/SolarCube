@@ -1,0 +1,5 @@
+<div id="<%= dom_id(job, :checklist_feedback) %>">
+  <% if @checklist_error %>
+    <%= tag.p @checklist_error, id: "checklist-error", role: "alert", class: "checklist-error", tabindex: -1, autofocus: focus_error %>
+  <% end %>
+</div>

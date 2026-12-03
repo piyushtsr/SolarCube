@@ -1,0 +1,18 @@
+<section class="panel" aria-labelledby="assignment-heading">
+  <h2 id="assignment-heading">Technician assignment</h2>
+
+  <% if @assignment_errors.present? %>
+    <ul role="alert">
+      <% @assignment_errors.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <%= form_with scope: :job_assignment, url: assignment_job_path(job), method: :patch do |form| %>
+    <% technicians = current_organization.users.technician.order(:email_address) %>
+    <%= form.label :technician_id, "Technician" %>
+    <%= form.collection_select :technician_id, technicians, :id, :email_address, selected: job.technician_id, include_blank: "Unassigned" %>
+    <%= form.submit "Save assignment" %>
+  <% end %>
+</section>

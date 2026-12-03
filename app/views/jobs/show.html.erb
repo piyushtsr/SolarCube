@@ -1,0 +1,36 @@
+<% content_for :title, "Installation Job" %>
+
+<main id="job_detail" class="page-shell">
+  <p class="back-link"><%= link_to "Back to jobs", jobs_path %></p>
+  <div class="page-heading">
+    <h1>Installation Job</h1>
+  </div>
+
+  <dl class="panel job-summary">
+    <div>
+      <dt>Customer name</dt>
+      <dd><%= @job.customer_name %></dd>
+    </div>
+    <div>
+      <dt>Site address</dt>
+      <dd><%= simple_format h(@job.site_address) %></dd>
+    </div>
+    <div>
+      <dt>Status</dt>
+      <%= render "jobs/detail_status", job: @job %>
+    </div>
+  </dl>
+
+  <div class="job-detail-grid">
+    <div class="job-workflow">
+      <%= render "jobs/review", job: @job %>
+      <% if current_coordinator? %>
+        <%= render "jobs/assignment", job: @job %>
+      <% end %>
+    </div>
+
+    <%= render "checklist_items/checklist", job: @job, new_item: @checklist_item %>
+  </div>
+
+  <%= render "jobs/evidence_photos", job: @job %>
+</main>

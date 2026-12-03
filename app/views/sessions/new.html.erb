@@ -1,0 +1,21 @@
+<% content_for :title, "Staff sign in" %>
+
+<main>
+  <h1>Staff sign in</h1>
+
+  <% if flash[:alert] %>
+    <p role="alert"><%= flash[:alert] %></p>
+  <% end %>
+
+  <%= form_with url: session_path do |form| %>
+    <p>
+      <%= form.label :email_address, "Email address" %><br>
+      <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username" %>
+    </p>
+    <p>
+      <%= form.label :password %><br>
+      <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
+    </p>
+    <%= form.submit "Sign in" %>
+  <% end %>
+</main>

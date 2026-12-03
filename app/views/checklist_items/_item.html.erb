@@ -1,0 +1,12 @@
+<li id="<%= dom_id(item) %>" class="checklist-row">
+  <span><%= item.title %></span>
+  <span class="status status--<%= item.completed_at? ? "approved" : "in_progress" %>">
+    <%= item.completed_at? ? "Complete" : "Pending" %>
+  </span>
+  <% if job.in_progress? %>
+    <%= button_to item.completed_at? ? "Reopen" : "Mark complete",
+      job_checklist_item_path(job, item),
+      method: :patch, params: { state: item.completed_at? ? "pending" : "complete" },
+      id: dom_id(item, :action), autofocus: focus_control, class: "button-secondary" %>
+  <% end %>
+</li>

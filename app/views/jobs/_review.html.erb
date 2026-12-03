@@ -1,0 +1,37 @@
+<section id="<%= dom_id(job, :review) %>" class="panel" aria-labelledby="review-heading">
+  <h2 id="review-heading">Review</h2>
+
+  <% if @review_errors.present? %>
+    <ul role="alert">
+      <% @review_errors.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% if job.review_note.present? %>
+    <h3>Latest send-back note</h3>
+    <%= simple_format h(job.review_note) %>
+  <% end %>
+
+  <% if current_coordinator? && job.approved? %>
+    <p><%= link_to "Download handover PDF", handover_job_path(job, format: :pdf), class: "button", data: { turbo: false } %></p>
+  <% end %>
+
+  <% if current_coordinator? && job.awaiting_review? %>
+    <%= button_to "Approve", approve_job_path(job), method: :patch %>
+    <%= form_with url: send_back_job_path(job), method: :patch do |form| %>
+      <p>
+        <%= form.label :review_note, "Reason for sending back" %><br>
+        <%= form.text_area :review_note, required: true %>
+      </p>
+      <%= form.submit "Send back" %>
+    <% end %>
+  <% elsif !current_coordinator? && job.in_progress? %>
+    <% if (reason = job.submission_blocker) %>
+      <p><%= reason %></p>
+    <% else %>
+      <%= button_to "Submit for review", submit_for_review_job_path(job), method: :patch %>
+    <% end %>
+  <% end %>
+</section>

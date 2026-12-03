@@ -1,0 +1,33 @@
+<section id="<%= dom_id(job, :evidence) %>" class="panel" aria-labelledby="evidence-heading">
+  <h2 id="evidence-heading">Evidence photos</h2>
+
+  <% if @photo_errors.present? %>
+    <ul role="alert">
+      <% @photo_errors.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% photos = job.evidence_photos_attachments.order(:id).to_a %>
+  <% if photos.any? %>
+    <ul class="evidence-photos">
+      <% photos.each_with_index do |photo, index| %>
+        <li>
+          <%= image_tag job_evidence_photo_path(job, photo), alt: "Evidence photo #{index + 1}", loading: "lazy" %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>No evidence photos yet.</p>
+  <% end %>
+
+  <% if job.in_progress? %>
+    <%= form_with url: job_evidence_photos_path(job), multipart: true do |form| %>
+      <p id="photo-requirements">JPEG or PNG, up to 10 MB.</p>
+      <%= form.label :photo, "Evidence photo" %>
+      <%= form.file_field :photo, accept: "image/jpeg,image/png", required: true, aria: { describedby: "photo-requirements" } %>
+      <%= form.submit "Upload photo" %>
+    <% end %>
+  <% end %>
+</section>

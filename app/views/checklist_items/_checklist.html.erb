@@ -1,0 +1,34 @@
+<section id="<%= dom_id(job, :checklist) %>" class="panel" aria-labelledby="checklist-heading">
+  <h2 id="checklist-heading">Checklist</h2>
+  <%= render "checklist_items/progress", job: job %>
+  <%= render "checklist_items/feedback", job: job, focus_error: local_assigns.fetch(:focus_error, false) %>
+
+  <% checklist_items = job.checklist_items.order(:id).to_a %>
+  <% if checklist_items.any? %>
+    <ul class="checklist" role="list">
+      <% checklist_items.each do |item| %>
+        <%= render "checklist_items/item", job: job, item: item, focus_control: false %>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>No checklist items yet.</p>
+  <% end %>
+
+  <% if current_coordinator? && job.in_progress? %>
+    <% if new_item.errors.any? %>
+      <ul role="alert">
+        <% new_item.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <%= form_with model: new_item, url: job_checklist_items_path(job), class: "checklist-add" do |form| %>
+      <div>
+        <%= form.label :title, "Checklist item title" %>
+        <%= form.text_field :title %>
+      </div>
+      <%= form.submit "Add item" %>
+    <% end %>
+  <% end %>
+</section>

@@ -1,0 +1,30 @@
+<% content_for :title, "New Installation Job" %>
+
+<main>
+  <h1>New Installation Job</h1>
+
+  <% if @job.errors.any? %>
+    <div role="alert">
+      <h2>There was a problem saving this job</h2>
+      <ul>
+        <% @job.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= form_with model: @job, scope: :job, url: jobs_path do |form| %>
+    <p>
+      <%= form.label :customer_name, "Customer name" %><br>
+      <%= form.text_field :customer_name %>
+    </p>
+
+    <p>
+      <%= form.label :site_address, "Site address" %><br>
+      <%= form.text_area :site_address %>
+    </p>
+
+    <%= form.submit "Save job" %>
+  <% end %>
+</main>

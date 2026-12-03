@@ -1,0 +1,37 @@
+<% content_for :title, "Installation Jobs" %>
+
+<main class="page-shell">
+  <div class="page-heading">
+    <h1>Installation Jobs</h1>
+    <% if current_coordinator? %>
+      <%= link_to "New Installation Job", new_job_path, class: "button" %>
+    <% end %>
+  </div>
+
+  <%= turbo_frame_tag "jobs_results", data: { turbo_action: "advance" } do %>
+    <div class="panel">
+      <%= form_with url: jobs_path, method: :get, class: "status-filter" do |form| %>
+        <div>
+          <%= form.label :status, "Job status" %>
+          <%= form.select :status, InstallationJob.statuses.keys.map { |status| [status.humanize, status] },
+            selected: @status, include_blank: "All statuses" %>
+        </div>
+        <%= form.submit "Apply filter", name: nil, class: "button-secondary" %>
+      <% end %>
+
+      <% if @jobs.empty? %>
+        <p class="empty-state"><%= @status ? "No installation jobs match this status." : "No installation jobs yet." %></p>
+      <% else %>
+        <ul class="job-list" role="list">
+          <% @jobs.each do |job| %>
+            <li>
+              <%= link_to job.customer_name, job_path(job), data: { turbo_frame: "_top" } %>
+              <div class="job-list-address"><%= job.site_address %></div>
+              <%= render "jobs/status", job: job %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+  <% end %>
+</main>

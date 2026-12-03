@@ -1,0 +1,13 @@
+<% if @checklist_error %>
+  <%= turbo_stream.replace dom_id(@job, :checklist), partial: "checklist_items/checklist",
+    locals: { job: @job, new_item: @checklist_item, focus_error: true } %>
+  <%= turbo_stream.replace dom_id(@job, :status), partial: "jobs/detail_status", locals: { job: @job } %>
+  <%= turbo_stream.replace dom_id(@job, :evidence), partial: "jobs/evidence_photos", locals: { job: @job } %>
+<% else %>
+  <%= turbo_stream.replace dom_id(@item), partial: "checklist_items/item",
+    locals: { job: @job, item: @item, focus_control: true } %>
+  <%= turbo_stream.replace dom_id(@job, :checklist_progress), partial: "checklist_items/progress", locals: { job: @job } %>
+  <%= turbo_stream.replace dom_id(@job, :checklist_feedback), partial: "checklist_items/feedback",
+    locals: { job: @job, focus_error: false } %>
+<% end %>
+<%= turbo_stream.replace dom_id(@job, :review), partial: "jobs/review", locals: { job: @job } %>

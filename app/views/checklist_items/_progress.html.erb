@@ -1,0 +1,8 @@
+<% total = job.checklist_items.count %>
+<% completed = job.checklist_items.where.not(completed_at: nil).count %>
+<div id="<%= dom_id(job, :checklist_progress) %>" class="checklist-progress" role="status">
+  <span><%= completed %> of <%= total %> complete</span>
+  <% if total.positive? %>
+    <progress value="<%= completed %>" max="<%= total %>" aria-label="Checklist completion"></progress>
+  <% end %>
+</div>
