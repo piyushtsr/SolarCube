@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+target=${1:-}
+case "$target" in
+  staging)
+    env_file=${STAGING_ENV_FILE:-"$HOME/.config/solarcube/staging.env"}
+    image_variable=STAGING_IMAGE
+    ;;
+  production)
+    env_file=${PRODUCTION_ENV_FILE:-"$HOME/.config/solarcube/production.env"}
+    image_variable=PRODUCTION_IMAGE
+    ;;
+  *) echo 'Expected staging or production.' >&2; exit 2 ;;
+esac
+shift
+project="solarcube-$target"
+compose=(docker compose --project-name "$project" --env-file "$env_file" -f "$root/config/$target/compose.yml")
+
+app_image=$("${compose[@]}" config --images app)
+if [[ ! "$app_image" =~ ^[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
+  printf 'Set %s to a registry image pinned by its sha256 digest.\n' "$image_variable" >&2
+  exit 1
+fi
+
+case "${1:-}" in
+  release|backup)
+    container_id=$("${compose[@]}" ps --quiet app)
+    if [[ -z "$container_id" ]]; then
+      printf 'The %s app is not running.\n' "$target" >&2
+      exit 1
+    fi
+    if [[ "$1" == release && $# -eq 1 ]]; then
+      docker inspect --format 'running_reference={{.Config.Image}} local_image_id={{.Image}}' "$container_id"
+      exit
+    fi
+    if [[ "$1" == backup && $# -eq 2 ]]; then
+      exec "$root/bin/deployment-storage-backup" "$project" "$container_id" "$2"
+    fi
+    printf 'Usage: bin/%s release | bin/%s backup /absolute/path.tar.gz\n' "$target" "$target" >&2
+    exit 2
+    ;;
+esac
+
+exec "${compose[@]}" "$@"

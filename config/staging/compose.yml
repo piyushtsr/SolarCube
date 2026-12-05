@@ -1,0 +1,36 @@
+services:
+  app:
+    image: ${STAGING_IMAGE:?Set STAGING_IMAGE to the verified registry digest}
+    restart: unless-stopped
+    environment:
+      SECRET_KEY_BASE: ${STAGING_SECRET_KEY_BASE:?Set a separate staging secret}
+      SOLARCUBE_STAGING_HOST: ${STAGING_HOSTNAME:?Set the staging DNS hostname}
+      SOLARCUBE_RELEASE_IMAGE: ${STAGING_IMAGE:?Set STAGING_IMAGE to the verified registry digest}
+      SOLID_QUEUE_IN_PUMA: "true"
+      WEB_CONCURRENCY: ${STAGING_WEB_CONCURRENCY:-2}
+    volumes:
+      - storage:/rails/storage
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS --max-time 3 -H "Host: $$SOLARCUBE_STAGING_HOST" http://127.0.0.1/up >/dev/null']
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 12
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      STAGING_HOSTNAME: ${STAGING_HOSTNAME:?Set the staging DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+
+volumes:
+  storage:
+    name: solarcube_staging_storage
+  tls:
+    name: solarcube_staging_tls

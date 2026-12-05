@@ -1,4 +1,10 @@
 class EvidencePhotosController < ApplicationController
+  include OperationTelemetry
+
+  prepend_around_action only: :create do |_controller, action|
+    log_operation("photo_upload", &action)
+  end
+
   prepend_before_action :no_store, only: :show
   before_action :require_organization, :require_job_role
 
@@ -12,11 +18,16 @@ class EvidencePhotosController < ApplicationController
 
       @job.add_evidence_photo(params[:photo])
     end
-    return redirect_to job_path(@job), status: :see_other if saved
+    if saved
+      @operation_succeeded = true
+      return redirect_to job_path(@job), status: :see_other
+    end
 
-    @photo_errors = @job.errors.full_messages
-    @checklist_item = @job.checklist_items.build
-    render "jobs/show", status: :unprocessable_content
+    render_upload_error(@job.errors.full_messages, status: :unprocessable_content)
+  rescue InstallationJob::PhotoStorageError => error
+    @operation_failure = error.cause || error
+    render_upload_error(["Photo storage is temporarily unavailable. Try again. Request ID: #{request.request_id}."],
+      status: :service_unavailable)
   end
 
   def show
@@ -26,5 +37,13 @@ class EvidencePhotosController < ApplicationController
     send_data photo.download, type: photo.content_type, disposition: :inline
   rescue ActiveRecord::RecordNotFound, ActiveStorage::FileNotFoundError
     head :not_found
+  end
+
+  private
+
+  def render_upload_error(messages, status:)
+    @photo_errors = messages
+    @checklist_item = @job.checklist_items.build
+    render "jobs/show", status: status
   end
 end

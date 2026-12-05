@@ -1,0 +1,3 @@
+{$STAGING_HOSTNAME} {
+	reverse_proxy app:80
+}

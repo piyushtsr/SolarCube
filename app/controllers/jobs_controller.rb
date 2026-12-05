@@ -1,4 +1,10 @@
 class JobsController < ApplicationController
+  include OperationTelemetry
+
+  prepend_around_action only: :handover do |_controller, action|
+    log_operation("handover_pdf", &action)
+  end
+
   prepend_before_action :no_store, only: :handover
   before_action :require_organization, :require_job_role
   before_action :load_job, only: %i[show assignment handover]
@@ -31,7 +37,10 @@ class JobsController < ApplicationController
   def handover
     return head :not_found unless @job.approved?
 
-    send_data InstallationHandoverPdf.new(@job).render,
+    report = InstallationHandoverPdf.new(@job)
+    pdf = report.render
+    @operation_photo_errors = report.skipped_photo_errors
+    send_data pdf,
       filename: "installation-handover-#{@job.id}.pdf",
       type: "application/pdf", disposition: :attachment
   end

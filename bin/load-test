@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+
+results_dir=$(mktemp -d "${TMPDIR:-/tmp}/solarcube-load-results.XXXXXX")
+runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/solarcube-load-runtime.XXXXXX")
+container=
+sampler=
+cleanup() {
+  result=$?
+  trap - EXIT
+  if [[ -n "$sampler" ]]; then kill "$sampler" 2>/dev/null || true; fi
+  if [[ -n "$container" ]]; then
+    docker logs "$container" >"$results_dir/rails.log" 2>&1 || true
+    docker rm --force --volumes "$container" >/dev/null || result=1
+  fi
+  rm -rf -- "$runtime_dir"
+  printf 'Results: %s\n' "$results_dir"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -n "${LOAD_TEST_IMAGE:-}" ]]; then
+  image_id=$(docker image inspect --format '{{.Id}}' "$LOAD_TEST_IMAGE")
+else
+  bin/release-check --skip-tests >"$results_dir/build.log" 2>&1 || { tail -60 "$results_dir/build.log" >&2; exit 1; }
+  image_id=$(awk '/^Booted local image ID:/ { print $5 }' "$results_dir/build.log")
+fi
+printf 'Image ID: %s\n' "$image_id" | tee "$results_dir/image.txt"
+printf 'Puma WEB_CONCURRENCY: %s\n' "${LOAD_TEST_WEB_CONCURRENCY:-unset (single process)}" | tee -a "$results_dir/image.txt"
+
+run_args=(--detach --env SECRET_KEY_BASE --env SOLID_QUEUE_IN_PUMA=true --env SOLARCUBE_LOAD_TEST=1
+  --publish 127.0.0.1::80 --mount type=volume,destination=/rails/storage)
+if [[ -n "${LOAD_TEST_WEB_CONCURRENCY:-}" ]]; then
+  run_args+=(--env "WEB_CONCURRENCY=$LOAD_TEST_WEB_CONCURRENCY")
+fi
+container=$(SECRET_KEY_BASE="$(openssl rand -hex 64)" docker run "${run_args[@]}" "$image_id")
+origin="http://$(docker port "$container" 80/tcp)"
+curl --fail --silent --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 "$origin/up" >/dev/null
+
+docker cp script/load_test_data.rb "$container:/tmp/solarcube-load-test-data.rb"
+docker exec --env RAILS_LOG_LEVEL=warn "$container" bin/rails runner /tmp/solarcube-load-test-data.rb seed
+docker cp "$container:/tmp/solarcube-load-fixtures.json" "$runtime_dir/fixtures.json"
+docker cp "$container:/tmp/solarcube-load-photo.png" "$runtime_dir/photo.png"
+printf 'Synthetic PNG bytes: %s\n' "$(wc -c < "$runtime_dir/photo.png" | tr -d ' ')" | tee -a "$results_dir/image.txt"
+(
+  while stats=$(docker stats --no-stream --format '{{json .}}' "$container"); do
+    printf '%s %s\n' "$(date -u +%FT%TZ)" "$stats"
+    sleep 1
+  done
+) >"$results_dir/docker-stats.log" 2>/dev/null &
+sampler=$!
+
+status=0
+node script/load_test.mjs "$origin" "$runtime_dir/fixtures.json" "$runtime_dir/photo.png" \
+  "$runtime_dir/expected.json" "${LOAD_TEST_ITERATIONS:-12}" | tee "$results_dir/operations.jsonl" || status=$?
+if [[ -f "$runtime_dir/expected.json" ]]; then
+  docker exec -i --env RAILS_LOG_LEVEL=warn "$container" bin/rails runner /tmp/solarcube-load-test-data.rb verify \
+    < "$runtime_dir/expected.json" | tee "$results_dir/persistence.txt" || status=1
+fi
+exit "$status"

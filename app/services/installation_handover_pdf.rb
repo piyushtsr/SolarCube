@@ -2,11 +2,14 @@ class InstallationHandoverPdf
   PHOTO_LIMIT = 3
   FONT_PATH = Rails.root.join("vendor/fonts/noto_sans/NotoSans-Regular.ttf").to_s
 
+  attr_reader :skipped_photo_errors
+
   def initialize(job)
     @job = job
   end
 
   def render
+    @skipped_photo_errors = []
     pdf = Prawn::Document.new(page_size: "A4", margin: 42, info: { Title: "Installation handover" })
     pdf.font FONT_PATH
     pdf.font_size 11
@@ -54,7 +57,7 @@ class InstallationHandoverPdf
     true
   rescue ActiveStorage::FileNotFoundError, Prawn::Errors::UnsupportedImageType,
          Prawn::Images::JPG::FormatError, Zlib::Error, ArgumentError, NoMethodError => error
-    Rails.logger.warn("Handover evidence photo #{photo.id} could not be embedded (#{error.class})")
+    @skipped_photo_errors << error.class.name
     false
   end
 end

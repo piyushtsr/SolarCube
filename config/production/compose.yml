@@ -1,0 +1,42 @@
+services:
+  app:
+    image: ${PRODUCTION_IMAGE:?Set PRODUCTION_IMAGE to the staging-verified registry digest}
+    restart: unless-stopped
+    environment:
+      SECRET_KEY_BASE: ${PRODUCTION_SECRET_KEY_BASE:?Set a separate production secret}
+      SOLARCUBE_STAGING_HOST: ${PRODUCTION_HOSTNAME:?Set the production DNS hostname}
+      SOLARCUBE_RELEASE_IMAGE: ${PRODUCTION_IMAGE:?Set PRODUCTION_IMAGE to the staging-verified registry digest}
+      SOLID_QUEUE_IN_PUMA: "true"
+      WEB_CONCURRENCY: ${PRODUCTION_WEB_CONCURRENCY:-2}
+    volumes:
+      - storage:/rails/storage
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS --max-time 3 -H "Host: $$SOLARCUBE_STAGING_HOST" http://127.0.0.1/up >/dev/null']
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 12
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      PRODUCTION_HOSTNAME: ${PRODUCTION_HOSTNAME:?Set the production DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${PRODUCTION_PILOT_ACCESS_FILE:?Set the absolute path to the pilot access file}
+        target: /etc/caddy/pilot-access.caddy
+        read_only: true
+        bind:
+          create_host_path: false
+      - tls:/data
+
+volumes:
+  storage:
+    name: solarcube_production_storage
+  tls:
+    name: solarcube_production_tls

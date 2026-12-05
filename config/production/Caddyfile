@@ -1,0 +1,8 @@
+{$PRODUCTION_HOSTNAME} {
+	basic_auth {
+		import /etc/caddy/pilot-access.caddy
+	}
+	reverse_proxy app:80 {
+		header_up -Authorization
+	}
+}

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ $# -gt 1 || ( $# -eq 1 && "${1:-}" != "--skip-tests" ) ]]; then
+  echo "Usage: bin/release-check [--skip-tests]" >&2
+  exit 2
+fi
+
+check_dir=$(mktemp -d "${TMPDIR:-/tmp}/solarcube-release.XXXXXX")
+container_id=
+cleanup() {
+  result=$?
+  trap - EXIT
+  if [[ -n "$container_id" ]]; then
+    if [[ $result -ne 0 ]]; then
+      echo "Production container logs:" >&2
+      docker logs "$container_id" >&2 || true
+    fi
+    docker rm --force --volumes "$container_id" >/dev/null || result=1
+  fi
+  rm -rf -- "$check_dir"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ $# -eq 0 ]]; then
+  RAILS_ENV=test DATABASE_URL="sqlite3:$check_dir/test.sqlite3" bin/rails db:test:prepare test
+fi
+
+source_commit=$(git rev-parse HEAD)
+build_args=(--iidfile "$check_dir/image-id")
+run_args=(--detach --publish 127.0.0.1::80 --env SECRET_KEY_BASE --mount type=volume,destination=/rails/storage)
+if [[ -n "${RELEASE_PLATFORM:-}" ]]; then
+  build_args+=(--platform "$RELEASE_PLATFORM")
+  run_args+=(--platform "$RELEASE_PLATFORM")
+fi
+if [[ -n "${GITHUB_SHA:-}" ]]; then
+  if [[ "$source_commit" != "$GITHUB_SHA" || -n "$(git status --porcelain --untracked-files=all)" ]]; then
+    echo "CI release builds require a clean checkout at GITHUB_SHA." >&2
+    exit 1
+  fi
+  build_args+=(--label "org.opencontainers.image.revision=$source_commit")
+  printf 'CI source commit: %s\n' "$source_commit"
+fi
+
+docker build "${build_args[@]}" .
+image_id=$(docker image inspect --format '{{.Id}}' "$(cat "$check_dir/image-id")")
+printf 'Built local image ID: %s\n' "$image_id"
+
+SECRET_KEY_BASE=$(openssl rand -hex 64)
+export SECRET_KEY_BASE
+container_id=$(docker run "${run_args[@]}" "$image_id")
+unset SECRET_KEY_BASE
+
+booted_image_id=$(docker inspect --format '{{.Image}}' "$container_id")
+[[ "$booted_image_id" == "$image_id" ]]
+printf 'Booted local image ID: %s\n' "$booted_image_id"
+health_url="http://$(docker port "$container_id" 80/tcp)/up"
+
+deadline=$((SECONDS + 90))
+while (( SECONDS < deadline )); do
+  if [[ "$(docker inspect --format '{{.State.Running}}' "$container_id")" != "true" ]]; then
+    echo "The production container stopped before becoming healthy." >&2
+    exit 1
+  fi
+
+  status=$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$health_url" || true)
+  if [[ "$status" == 2?? ]]; then
+    counts=$(docker exec "$container_id" sqlite3 -readonly /rails/storage/production.sqlite3 \
+      'SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM active_storage_blobs);')
+    if [[ "$counts" != "0|0" ]]; then
+      echo "Expected fresh runtime storage with no staff accounts or photo blobs." >&2
+      exit 1
+    fi
+    printf 'Production health check passed: HTTP %s from %s\n' "$status" "$health_url"
+    exit 0
+  fi
+  sleep 1
+done
+
+echo "The production health endpoint did not return HTTP 2xx within 90 seconds." >&2
+exit 1

@@ -1,4 +1,6 @@
 class InstallationJob < ApplicationRecord
+  class PhotoStorageError < StandardError; end
+
   EVIDENCE_PHOTO_LIMIT = 10.megabytes
   EVIDENCE_PHOTO_TYPES = %w[image/jpeg image/png].freeze
 
@@ -29,10 +31,7 @@ class InstallationJob < ApplicationRecord
       return false
     end
 
-    upload.rewind
-    blob = ActiveStorage::Blob.create_and_upload!(
-      io: upload.tempfile, filename: upload.original_filename, content_type: content_type, identify: false
-    )
+    blob = store_evidence_photo(upload, content_type)
     evidence_photos_attachments.create!(blob: blob)
     true
   end
@@ -64,6 +63,15 @@ class InstallationJob < ApplicationRecord
   end
 
   private
+
+  def store_evidence_photo(upload, content_type)
+    upload.rewind
+    ActiveStorage::Blob.create_and_upload!(
+      io: upload.tempfile, filename: upload.original_filename, content_type: content_type, identify: false
+    )
+  rescue ActiveStorage::IntegrityError, IOError, SystemCallError
+    raise PhotoStorageError, "Could not store the evidence photo"
+  end
 
   def reject_review(message)
     errors.add(:base, message)
